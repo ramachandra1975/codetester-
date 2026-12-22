@@ -1681,7 +1681,7 @@ if(S)renderDesk();
 (function(){
 if(window.__twV)return;window.__twV=1;
 const synth=window.speechSynthesis;
-let voiceOn=true,musicOn=true,last='',pad=null,unlocked=false;
+let voiceOn=true,musicOn=true,last='',pad=null,unlocked=false,musicTimer=null;
 function say(text){
  last=text;if(!synth||!voiceOn||!unlocked)return;
  synth.cancel();
@@ -1691,10 +1691,12 @@ function say(text){
  if(!db.settings.volume)u.volume=0;
  synth.speak(u)}
 function music(on){
+ clearTimeout(musicTimer);
  if(pad){pad.g.disconnect();pad.o.forEach(o=>o.stop());pad=null}
  if(!on||!unlocked)return;
  try{const a=audio(),g=a.createGain();g.gain.value=gainFor(db.settings.volume)*.12;g.connect(a.destination);
-  pad={g,o:[196,246.94,293.66].map(f=>{const o=a.createOscillator();o.frequency.value=f;o.connect(g);o.start();return o})}}catch(e){}}
+  pad={g,o:[196,246.94,293.66].map(f=>{const o=a.createOscillator();o.frequency.value=f;o.connect(g);o.start();return o})};
+  musicTimer=setTimeout(()=>{musicOn=false;music(false);const m=document.querySelector('#twv [data-v=music]');if(m)m.textContent='Soothing music: off'},120000)}catch(e){}}
 
 const WELCOME='Welcome to TechWorld. Step one, type your name. Step two, choose what you want to do today. Then press Continue. Or press Skip for now.';
 const PICK=[['designer','Design a computer'],['board','Plan a motherboard'],['studio','Write code or design a chip'],['files','Manage my files'],['security','Check my security'],['recorder','Record screen or camera'],['m-office','Office work'],['m-lens','Read Sanskrit text'],['m-rec','Record audio'],['m-her','Explore heritage']].filter(p=>APPS[p[0]]);
@@ -1790,49 +1792,29 @@ ORDER.push('m-www');
 })();
 </script>
 <style id="cmw-pos2">
-#cmw-btn{position:fixed!important;top:14px!important;left:16px;right:auto!important;bottom:auto!important;padding:8px 14px!important;font-size:11px!important}
-#cmw-win{top:56px!important;left:16px!important;right:auto!important;bottom:auto!important;
-  height:min(640px,calc(100vh - 56px - 60px))!important}
+#cmw-btn{position:fixed!important;top:14px!important;right:16px!important;left:auto!important;bottom:auto!important;padding:8px 14px!important;font-size:11px!important}
+#cmw-win{top:56px!important;right:16px!important;left:auto!important;bottom:auto!important;height:min(640px,calc(100vh - 56px - 60px))!important}
 #cmw-win.max{top:0!important;left:0!important;right:0!important;bottom:48px!important;width:auto!important;height:auto!important}
+.twn-top{padding-right:220px!important}
+#toasts{top:104px!important}
+body:has(.win.max:not([hidden])) #cmw-btn{display:none!important}
 </style>
 <script id="cmw-pos-js">
 (function(){
-  function findCustomize(){
-    var found=null;
-    document.querySelectorAll('button,a,div,span').forEach(function(e){
-      if(e.id==='cmw-btn'||e.closest('#cmw-win'))return;
-      var t=(e.textContent||'').trim();
-      if(t.length<40&&/customize\s*techworld/i.test(t))found=e;
-    });
-    return found&&(found.closest('button,a,[role=button]')||found);
-  }
+  /* keep "Customize TechWorld" at the top left of the home page */
   function place(){
-    var c=findCustomize(),b=document.getElementById('cmw-btn'),left=16;
-    if(c){
-      var s=c.style;
-      s.setProperty('position','fixed','important');
-      s.setProperty('top','14px','important');
-      s.setProperty('left','16px','important');
-      s.setProperty('right','auto','important');
-      s.setProperty('bottom','auto','important');
-      s.setProperty('margin','0','important');
-      s.setProperty('transform','none','important');
-      s.setProperty('z-index','2147482999','important');
-      left=16+c.getBoundingClientRect().width+10;
-    }
-    if(b)b.style.setProperty('left',left+'px','important');
+    var c=document.querySelector('.twn-cust');if(!c)return;
+    [['position','fixed'],['top','14px'],['left','16px'],['right','auto'],['bottom','auto'],['z-index','2147482999']].forEach(function(p){c.style.setProperty(p[0],p[1],'important')});
   }
-  place();
-  setInterval(place,800);
-  window.addEventListener('resize',place);
+  place();setInterval(place,800);
 })();
 </script>
 <!-- TechWorld add-on: Instructions box + Performance, Memory & Disk (keep this as the LAST block) -->
 <style id="tw-tune-css">
 body.tw-lite .win,body.tw-lite .tb,body.tw-lite .dico{animation:none!important;transition:none!important}
 body.tw-lite .win,body.tw-lite #task,body.tw-lite #start,body.tw-lite .lcard,body.tw-lite .icard{backdrop-filter:none!important;box-shadow:none!important}
-#tw-help{position:fixed;top:14px;left:200px;z-index:2147483000;padding:8px 14px;border-radius:30px;background:#0f2240;color:#e2c98a;border:1px solid #c5a059;font-weight:700;font-size:11px;letter-spacing:1px;text-transform:uppercase}
-#tw-box{position:fixed;top:56px;left:16px;z-index:2147483002;width:min(340px,calc(100vw - 32px));max-height:calc(100vh - 80px);overflow:auto;background:var(--panel);color:var(--txt);border:1px solid #c5a059;border-radius:12px;padding:14px;box-shadow:0 12px 40px #0008}
+#tw-help{position:fixed;top:56px;right:16px;z-index:2147483000;padding:8px 14px;border-radius:30px;background:#0f2240;color:#e2c98a;border:1px solid #c5a059;font-weight:700;font-size:11px;letter-spacing:1px;text-transform:uppercase}
+#tw-box{position:fixed;top:98px;right:16px;z-index:2147483002;width:min(340px,calc(100vw - 32px));max-height:calc(100vh - 120px);overflow:auto;background:var(--panel);color:var(--txt);border:1px solid #c5a059;border-radius:12px;padding:14px;box-shadow:0 12px 40px #0008}
 #tw-box ol{padding-left:20px;margin:8px 0}#tw-box li{margin:6px 0}
 </style>
 <script>
@@ -1977,7 +1959,7 @@ APPS.perf={title:'Performance, Memory & Disk',icon:'chip',w:700,h:600,render(b){
 }};
 if(!ORDER.includes('perf'))ORDER.splice(ORDER.indexOf('health')+1||ORDER.length,0,'perf');
 
-/* ---------- Instructions box: top left, after the Cultural Musings button ---------- */
+/* ---------- Instructions box: top right, below the Cultural Musings button ---------- */
 const help=document.createElement('button');
 help.id='tw-help';help.type='button';help.textContent='Instructions';help.hidden=true;
 const box=document.createElement('div');
@@ -2000,8 +1982,6 @@ function place(){
   const atLogin=!document.getElementById('login').hidden&&!document.getElementById('twv')&&!document.getElementById('boot');
   help.hidden=!atLogin;
   if(!atLogin){box.hidden=true;return}
-  const cm=document.getElementById('cmw-btn');
-  if(cm)help.style.left=(cm.getBoundingClientRect().right+8)+'px';
   if(!T.seen){box.hidden=false;T.seen=true;save()}
 }
 setInterval(place,400);
