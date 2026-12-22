@@ -1,4 +1,4 @@
-<!--<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -1746,6 +1746,7 @@ const _start=start;start=function(n,r){_start(n,r);
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#twnt [data-a=desk]')){say(DESK);openWanted()}},true);
 const _open=openApp;openApp=function(id){_open(id);const A=APPS[id];if(A)say(A.title+' is open. Drag the top bar to move it. Use the buttons at the top right to minimise, maximise or close.')};
 })();
+</script>
 <script>
 (function(){
 if(APPS['m-www'])return;
@@ -1826,134 +1827,186 @@ ORDER.push('m-www');
   window.addEventListener('resize',place);
 })();
 </script>
+<!-- TechWorld add-on: Instructions box + Performance, Memory & Disk (keep this as the LAST block) -->
+<style id="tw-tune-css">
+body.tw-lite *,body.tw-lite *::before,body.tw-lite *::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition:none!important;backdrop-filter:none!important}
+body.tw-lite .win,body.tw-lite #task,body.tw-lite #start,body.tw-lite .lcard,body.tw-lite .icard{box-shadow:none!important}
+body.tw-lite .tw-intro,body.tw-lite .wmark{display:none}
+#tw-help{position:fixed;top:14px;left:200px;z-index:2147483000;padding:8px 14px;border-radius:30px;background:#0f2240;color:#e2c98a;border:1px solid #c5a059;font-weight:700;font-size:11px;letter-spacing:1px;text-transform:uppercase}
+#tw-box{position:fixed;top:56px;left:16px;z-index:2147483002;width:min(340px,calc(100vw - 32px));max-height:calc(100vh - 80px);overflow:auto;background:var(--panel);color:var(--txt);border:1px solid #c5a059;border-radius:12px;padding:14px;box-shadow:0 12px 40px #0008}
+#tw-box ol{padding-left:20px;margin:8px 0}#tw-box li{margin:6px 0}
+</style>
 <script>
-(function () {
-  if (window.__twPerf) return;
-  window.__twPerf = 1;
+(function(){
+"use strict";
+if(window.__twTune)return;window.__twTune=1;
+const MB=1048576;
+const T=db.tune||(db.tune={mode:'auto',limit:256,seen:false});
 
-  var css = document.createElement('style');
-  css.textContent = `
-    body.tw-lite .win, body.tw-lite .tb, body.tw-lite .dico, body.tw-lite #task,
-    body.tw-lite #start, body.tw-lite .lcard, body.tw-lite .icard {
-      animation: none !important; transition: none !important;
-      backdrop-filter: none !important; box-shadow: none !important;
+/* ---------- performance mode ---------- */
+const weak=()=>(navigator.hardwareConcurrency||8)<=4||(navigator.deviceMemory||8)<=4;
+function applyMode(){document.body.classList.toggle('tw-lite',T.mode==='lite'||(T.mode==='auto'&&weak()))}
+applyMode();
+
+/* ---------- disk-backed workspace (IndexedDB) ---------- */
+let dbp=null;
+function idb(){
+  return dbp||(dbp=new Promise((ok,no)=>{
+    const r=indexedDB.open('techworld-workspace',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('files');
+    r.onsuccess=()=>ok(r.result);r.onerror=()=>{dbp=null;no(r.error)};
+  }));
+}
+async function run(mode,fn){
+  const d=await idb();
+  return new Promise((ok,no)=>{
+    const t=d.transaction('files',mode),req=fn(t.objectStore('files'));
+    t.oncomplete=()=>ok(req&&req.result);t.onerror=t.onabort=()=>no(t.error);
+  });
+}
+const owner=()=>(S?S.name:'nobody')+'/';
+async function list(pre=owner()){
+  const keys=await run('readonly',s=>s.getAllKeys()),out=[];
+  for(const k of keys){
+    if(!String(k).startsWith(pre))continue;
+    const v=await run('readonly',s=>s.get(k));
+    out.push({key:k,name:String(k).slice(pre.length),size:v.size});
+  }
+  return out;
+}
+async function put(name,blob){
+  const used=(await list()).filter(f=>f.name!==name).reduce((a,f)=>a+f.size,0);
+  if(used+blob.size>T.limit*MB)throw new Error('Over your '+T.limit+' MB workspace limit.');
+  await run('readwrite',s=>s.put(blob,owner()+name));
+}
+const get=name=>run('readonly',s=>s.get(owner()+name));
+const del=key=>run('readwrite',s=>s.delete(key));
+window.TWWorkspace={put,get,list,remove:name=>del(owner()+name)};
+
+/* guest files are erased at sign-out */
+const prevOut=signOut;
+signOut=function(){
+  if(S&&S.role==='guest')list().then(a=>a.forEach(f=>del(f.key))).catch(()=>{});
+  prevOut();
+};
+
+/* ---------- speed test on one core and on all cores ---------- */
+function speedTest(n){
+  const src='onmessage=()=>{let c=0,x=0;const end=performance.now()+1000;while(performance.now()<end){for(let i=0;i<1e5;i++)x+=Math.sqrt(i);c++}postMessage(c+(x<0))}';
+  const url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
+  const jobs=Array.from({length:n},()=>new Promise((ok,no)=>{
+    const w=new Worker(url);
+    w.onmessage=e=>{w.terminate();ok(e.data)};w.onerror=()=>{w.terminate();no(new Error('Worker blocked'))};
+    w.postMessage(0);
+  }));
+  return Promise.all(jobs).then(a=>a.reduce((x,y)=>x+y,0)).finally(()=>URL.revokeObjectURL(url));
+}
+
+/* ---------- the app ---------- */
+APPS.perf={title:'Performance, Memory & Disk',icon:'chip',w:700,h:600,render(b){
+  const admin=S&&S.role==='admin',q=id=>b.querySelector('[data-id="'+id+'"]');
+  const cores=navigator.hardwareConcurrency||0;
+  b.innerHTML=
+  '<div class="card"><b>Your device</b><div>Processor threads: '+(cores||'not reported')+
+  '<br>Memory (approximate, browser caps this figure): '+(navigator.deviceMemory?navigator.deviceMemory+' GB':'not reported')+
+  '<br><span data-id="store">Checking storage…</span></div></div>'+
+  '<div class="card"><b>Performance</b><div class="row"><select data-id="mode"><option value="auto">Automatic</option><option value="lite">Speed (fewer effects)</option><option value="full">Full effects</option></select>'+
+  '<button data-id="test">Run speed test</button></div><div data-id="score"></div>'+
+  '<small>This tunes TechWorld only. A web page cannot change your processor, drivers or operating system.</small></div>'+
+  '<div class="card"><b>Workspace (virtual memory on disk)</b><div class="row">Limit <select data-id="limit">'+
+  [128,256,512,1024,2048,4096].map(n=>'<option value="'+n+'">'+n+' MB</option>').join('')+
+  '</select><input type="file" data-id="file" multiple></div><div data-id="used"></div><div data-id="files"></div></div>'+
+  '<div class="card"><b>Disk care</b><div class="row"><button data-id="keep">Protect my data from auto-deletion</button>'+
+  '<button data-id="clean"'+(admin?'':' disabled')+'>Clean up logs and old snapshots</button></div></div>'+
+  '<div class="card"><b>TechWorld drive sizes (GB)</b><div class="row">'+
+  ['C','D','E','F'].map(l=>'<label>'+l+': <input type="number" min="10" max="4000" style="width:85px" data-drive="'+l+'" value="'+db.drives[l].cap+'"'+(admin?'':' disabled')+'></label>').join('')+
+  '<button data-id="save"'+(admin?'':' disabled')+'>Save</button></div><small>These are TechWorld\'s virtual drives, not partitions on your real disk.</small></div>';
+
+  async function storage(){
+    let t='Browser storage: not reported';
+    try{const e=await navigator.storage.estimate();t='Browser storage: '+fmt(e.usage||0)+' used of about '+fmt(e.quota||0)+' allowed'}catch(e){}
+    q('store').textContent=t;
+  }
+  async function files(){
+    try{
+      const a=await list(),used=a.reduce((x,f)=>x+f.size,0);
+      q('used').textContent=(used/MB).toFixed(1)+' MB of '+T.limit+' MB used';
+      q('files').innerHTML=a.map((f,i)=>'<div class="row"><span style="flex:1">'+esc(f.name)+' <small>'+fmt(f.size)+'</small></span><button data-get="'+i+'">Download</button><button data-del="'+i+'">Delete</button></div>').join('');
+      b.querySelectorAll('[data-get]').forEach(x=>x.onclick=async()=>{
+        const f=a[+x.dataset.get],blob=await get(f.name),l=document.createElement('a');
+        l.href=URL.createObjectURL(blob);l.download=f.name;document.body.appendChild(l);l.click();
+        setTimeout(()=>{URL.revokeObjectURL(l.href);l.remove()},500);
+      });
+      b.querySelectorAll('[data-del]').forEach(x=>x.onclick=async()=>{await del(a[+x.dataset.del].key);files();storage()});
+    }catch(e){q('used').textContent='The workspace is not available in this browser mode.'}
+  }
+
+  q('mode').value=T.mode;q('limit').value=String(T.limit);
+  q('mode').onchange=e=>{T.mode=e.target.value;save();applyMode()};
+  q('limit').onchange=e=>{T.limit=+e.target.value;save();files()};
+  q('file').onchange=async e=>{
+    for(const f of Array.from(e.target.files)){
+      try{await put(f.name,f)}catch(err){toast('Not stored',f.name+': '+err.message,'warn')}
     }
-    #tw-help { position: fixed; top: 12px; right: 12px; z-index: 320; }
-    #tw-box { position: fixed; top: 56px; right: 12px; z-index: 320;
-      width: min(330px, 92vw); max-height: 70vh; overflow: auto;
-      background: var(--panel); color: var(--txt); border: 1px solid var(--line);
-      border-radius: 12px; padding: 14px; box-shadow: 0 12px 40px #0008; }
-    #tw-box li { margin: 6px 0; }
-  `;
-  document.head.appendChild(css);
+    e.target.value='';files();storage();
+  };
+  q('test').onclick=async()=>{
+    const btn=q('test');btn.disabled=true;q('score').textContent='Testing…';
+    try{
+      const one=await speedTest(1),all=await speedTest(cores||4);
+      q('score').textContent='One core: '+one+' points. All cores: '+all+' points ('+(all/one).toFixed(1)+'× faster in parallel). Higher is better.';
+    }catch(e){q('score').textContent='The speed test could not run here.'}
+    btn.disabled=false;
+  };
+  q('keep').onclick=async()=>{
+    let ok=false;try{ok=await navigator.storage.persist()}catch(e){}
+    toast(ok?'Data protected':'Not granted',ok?'The browser will not clear it automatically.':'The browser declined. Bookmarking or installing the site can help.',ok?'ok':'warn');
+  };
+  q('clean').onclick=()=>{
+    if(!admin||!confirm('Delete alerts, search history, firewall log and all snapshots except the newest?'))return;
+    db.alerts=[];db.searches=[];db.fwlog=[];db.snaps=db.snaps.slice(0,1);
+    save();trayUpdate();storage();toast('Cleaned up','Old records removed.','ok');
+  };
+  q('save').onclick=()=>{
+    if(!admin)return;
+    b.querySelectorAll('[data-drive]').forEach(i=>{
+      const l=i.dataset.drive,used=Math.ceil(sz(db.vfs[l])/1e9);
+      i.value=db.drives[l].cap=Math.min(4000,Math.max(10,used,Number(i.value)||0));
+    });
+    save();emit('drives');toast('Drive sizes saved','TechWorld drives updated.','ok');
+  };
+  storage();files();
+}};
+if(!ORDER.includes('perf'))ORDER.splice(ORDER.indexOf('health')+1||ORDER.length,0,'perf');
 
-  /* ---------- Instructions box (top right, before sign-in) ---------- */
-  var help = document.createElement('button');
-  help.id = 'tw-help';
-  help.textContent = 'Instructions';
-  var box = document.createElement('div');
-  box.id = 'tw-box';
-  box.hidden = true;
-  box.innerHTML = '<h3>How to use TechWorld</h3><ol>' +
-    '<li>Choose <b>Guest</b> (no password) or your own account.</li>' +
-    '<li>Open <b>Performance &amp; Memory</b> from the desktop or Start menu.</li>' +
-    '<li>Press <b>Run speed test</b> to check your device.</li>' +
-    '<li>Tick <b>Speed mode</b> if windows feel slow.</li>' +
-    '<li>Choose a memory size and press <b>Reserve</b>. Press <b>Release</b> when done.</li>' +
-    '<li>Administrators can change the size of drives C, D, E and F.</li>' +
-    '<li>These settings affect TechWorld in this browser, not your computer\'s chip or real disk.</li>' +
-    '</ol><button id="tw-close">Close</button>';
-  document.body.append(help, box);
-  help.onclick = function () { box.hidden = !box.hidden; };
-  box.querySelector('#tw-close').onclick = function () { box.hidden = true; };
-  setInterval(function () {
-    var onDesktop = !document.getElementById('desk').hidden;
-    help.hidden = onDesktop;
-    if (onDesktop) box.hidden = true;
-  }, 500);
-
-  /* ---------- Performance & Memory app ---------- */
-  var held = [];
-  db.perf = db.perf || { lite: false };
-  document.body.classList.toggle('tw-lite', db.perf.lite);
-
-  function heldMB() { return held.length * 16; }
-
-  APPS.perf = { title: 'Performance & Memory', icon: 'chip', w: 620, h: 560, render: function (b) {
-    var admin = S && S.role === 'admin';
-    b.innerHTML =
-      '<div class="card"><b>Your device</b><div>Processor threads: ' +
-      (navigator.hardwareConcurrency || 'not reported') + '<br>Memory (approx.): ' +
-      (navigator.deviceMemory ? navigator.deviceMemory + ' GB or more' : 'not reported') +
-      '<br><span data-id="store">Checking browser storage…</span></div></div>' +
-      '<div class="card"><button data-id="bench">Run speed test</button> <span data-id="score"></span><br>' +
-      '<label><input type="checkbox" data-id="lite"' + (db.perf.lite ? ' checked' : '') +
-      '> Speed mode (fewer visual effects)</label></div>' +
-      '<div class="card"><b>Workspace memory</b><br><select data-id="mb">' +
-      '<option>64</option><option>128</option><option>256</option><option>512</option></select> MB ' +
-      '<button data-id="res">Reserve</button> <button data-id="rel">Release</button>' +
-      '<div data-id="mem">Reserved: ' + heldMB() + ' MB</div></div>' +
-      '<div class="card"><b>TechWorld drive sizes (GB)</b><br>' +
-      ['C', 'D', 'E', 'F'].map(function (l) {
-        return l + ': <input type="number" min="10" max="4000" style="width:85px" data-drive="' + l +
-          '" value="' + db.drives[l].cap + '"' + (admin ? '' : ' disabled') + '> ';
-      }).join('') +
-      '<br><button data-id="save"' + (admin ? '' : ' disabled') + '>Save drive sizes</button></div>';
-
-    function q(id) { return b.querySelector('[data-id="' + id + '"]'); }
-
-    if (navigator.storage && navigator.storage.estimate) {
-      navigator.storage.estimate().then(function (e) {
-        q('store').textContent = 'Browser storage: ' + fmt(e.usage) + ' used of ' + fmt(e.quota);
-      });
-    } else q('store').textContent = 'Browser storage: not reported';
-
-    q('bench').onclick = function () {
-      var start = performance.now(), x = 0;
-      for (var i = 0; i < 2e7; i++) x += Math.sqrt(i);
-      var ms = Math.round(performance.now() - start);
-      q('score').textContent = ms + ' ms (lower is faster)';
-    };
-
-    q('lite').onchange = function (e) {
-      db.perf.lite = e.target.checked;
-      document.body.classList.toggle('tw-lite', db.perf.lite);
-      save();
-    };
-
-    q('res').onclick = function () {
-      var want = Number(q('mb').value);
-      held = [];
-      try {
-        while (heldMB() < want) held.push(new Uint8Array(16 * 1048576).fill(1));
-        q('mem').textContent = 'Reserved: ' + heldMB() + ' MB';
-      } catch (err) {
-        held = [];
-        q('mem').textContent = 'This device cannot reserve that much.';
-      }
-    };
-
-    q('rel').onclick = function () {
-      held = [];
-      q('mem').textContent = 'Reserved: 0 MB';
-    };
-
-    q('save').onclick = function () {
-      if (!admin) return;
-      b.querySelectorAll('[data-drive]').forEach(function (input) {
-        var l = input.dataset.drive;
-        var used = Math.ceil(sz(db.vfs[l]) / GB);
-        var size = Math.min(4000, Math.max(10, used, Number(input.value) || 0));
-        db.drives[l].cap = size;
-        input.value = size;
-      });
-      save();
-      emit('drives');
-      toast('Drive sizes saved', 'TechWorld drives updated.', 'ok');
-    };
-  } };
-
-  if (!ORDER.includes('perf')) ORDER.push('perf');
+/* ---------- Instructions box: top left, after the Cultural Musings button ---------- */
+const help=document.createElement('button');
+help.id='tw-help';help.type='button';help.textContent='Instructions';help.hidden=true;
+const box=document.createElement('div');
+box.id='tw-box';box.hidden=true;box.setAttribute('role','dialog');box.setAttribute('aria-label','How to use TechWorld');
+box.innerHTML='<h3>How to use TechWorld</h3><ol>'+
+ '<li><b>Sign in:</b> choose <b>Guest</b> (no password) or your own account.</li>'+
+ '<li>If a search page opens, press <b>Desktop</b> at the top right.</li>'+
+ '<li>Open <b>Performance, Memory &amp; Disk</b> from the desktop or Start menu.</li>'+
+ '<li><b>Faster screen:</b> choose <b>Speed</b>. <b>Check your device:</b> press <b>Run speed test</b>.</li>'+
+ '<li><b>More working space:</b> pick a workspace limit, then add files. They are kept on disk in this browser.</li>'+
+ '<li><b>Free space:</b> delete workspace files. An administrator can also press <b>Clean up</b>.</li>'+
+ '<li>Guest workspace files are erased at sign-out.</li>'+
+ '<li>Keep your own copy of important files. Clearing browser data removes everything here.</li>'+
+ '</ol><button type="button">Close</button>';
+document.body.append(help,box);
+help.onclick=()=>{box.hidden=!box.hidden};
+box.querySelector('button').onclick=()=>{box.hidden=true};
+addEventListener('keydown',e=>{if(e.key==='Escape')box.hidden=true});
+function place(){
+  const atLogin=!document.getElementById('login').hidden&&!document.getElementById('twv')&&!document.getElementById('boot');
+  help.hidden=!atLogin;
+  if(!atLogin){box.hidden=true;return}
+  const cm=document.getElementById('cmw-btn');
+  if(cm)help.style.left=(cm.getBoundingClientRect().right+8)+'px';
+  if(!T.seen){box.hidden=false;T.seen=true;save()}
+}
+setInterval(place,400);
 })();
 </script>
 </body>
