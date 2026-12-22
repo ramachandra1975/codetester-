@@ -1681,7 +1681,7 @@ if(S)renderDesk();
 (function(){
 if(window.__twV)return;window.__twV=1;
 const synth=window.speechSynthesis;
-let voiceOn=true,musicOn=true,last='',pad=null,unlocked=false,musicTimer=null;
+let voiceOn=true,last='',unlocked=false;
 function say(text){
  last=text;if(!synth||!voiceOn||!unlocked)return;
  synth.cancel();
@@ -1690,14 +1690,6 @@ function say(text){
  u.rate=.95;u.volume=Math.min(1,db.settings.volume/100+.3);
  if(!db.settings.volume)u.volume=0;
  synth.speak(u)}
-function music(on){
- clearTimeout(musicTimer);
- if(pad){pad.g.disconnect();pad.o.forEach(o=>o.stop());pad=null}
- if(!on||!unlocked)return;
- try{const a=audio(),g=a.createGain();g.gain.value=gainFor(db.settings.volume)*.12;g.connect(a.destination);
-  pad={g,o:[196,246.94,293.66].map(f=>{const o=a.createOscillator();o.frequency.value=f;o.connect(g);o.start();return o})};
-  musicTimer=setTimeout(()=>{musicOn=false;music(false);const m=document.querySelector('#twv [data-v=music]');if(m)m.textContent='Soothing music: off'},120000)}catch(e){}}
-
 const WELCOME='Welcome to TechWorld. Step one, type your name. Step two, choose what you want to do today. Then press Continue. Or press Skip for now.';
 const PICK=[['designer','Design a computer'],['board','Plan a motherboard'],['studio','Write code or design a chip'],['files','Manage my files'],['security','Check my security'],['recorder','Record screen or camera'],['m-office','Office work'],['m-lens','Read Sanskrit text'],['m-rec','Record audio'],['m-her','Explore heritage']].filter(p=>APPS[p[0]]);
 let want='',who='';
@@ -1706,8 +1698,8 @@ const el=document.createElement('div');el.id='twv';el.setAttribute('role','dialo
 el.innerHTML=`<header>
 <svg viewBox="0 0 100 130" aria-hidden="true"><path d="M12 130q4-55 38-55t38 55z" fill="#2f57c4"/><circle cx="50" cy="55" r="23" fill="#f4c9a0"/><path d="M27 62q3 45 23 45t23-45q-23 16-46 0z" fill="#f4f4f4"/><path d="M22 42q28-12 56 0L56 2z" fill="#4b2fa8"/><circle cx="41" cy="52" r="6" fill="none" stroke="#333" stroke-width="2"/><circle cx="59" cy="52" r="6" fill="none" stroke="#333" stroke-width="2"/><path d="M47 52h6" stroke="#333" stroke-width="2"/><circle cx="50" cy="27" r="4" fill="#ffd23c"/></svg>
 <div><h1>Welcome to the world of TechWorld innovation</h1><b>Cultural Musings TechWorld</b></div></header>
-<div class="row"><button data-v="voice">Voice: on</button><button data-v="music">Soothing music: on</button><button data-v="mute">Mute all</button><button data-v="again">Hear it again</button></div>
-<div class="tip">Press Hear instructions to start the voice and music. Your browser keeps sound off until you do.</div>
+<div class="row"><button data-v="voice">Voice: on</button><button data-v="mute">Mute all</button><button data-v="again">Hear it again</button></div>
+<div class="tip">Press Hear instructions to start the voice. Your browser keeps sound off until you do.</div>
 <form><h2>Welcome! Who are we creating with?</h2><span>Tell me your name and what you would like to do.</span>
 <label for="twv-n">Your name</label><input id="twv-n" maxlength="40" placeholder="Type your name">
 <label for="twv-p">Your purpose today</label><select id="twv-p"><option value="">Choose what you want to do</option>${PICK.map(p=>`<option value="${p[0]}">${p[1]}</option>`).join('')}</select>
@@ -1717,21 +1709,20 @@ const q=s=>el.querySelector(s);
 const first=document.createElement('button');first.type='button';first.className='first';first.textContent='Hear instructions';
 el.prepend(first);first.onclick=()=>{unlock();voiceOn=true;labels();say(WELCOME)};first.focus();
 
-function labels(){q('[data-v=voice]').textContent='Voice: '+(voiceOn?'on':'off');q('[data-v=music]').textContent='Soothing music: '+(musicOn?'on':'off')}
-function unlock(){if(unlocked)return;unlocked=true;q('.tip').hidden=true;music(musicOn);say(last||WELCOME)}
+function labels(){q('[data-v=voice]').textContent='Voice: '+(voiceOn?'on':'off')}
+function unlock(){if(unlocked)return;unlocked=true;q('.tip').hidden=true;say(last||WELCOME)}
 last=WELCOME;
 el.addEventListener('click',unlock);el.addEventListener('keydown',unlock);
 el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
  unlock();const k=b.dataset.v;
  if(k==='voice'){voiceOn=!voiceOn;if(voiceOn)say(last);else synth&&synth.cancel()}
- else if(k==='music'){musicOn=!musicOn;music(musicOn)}
- else if(k==='mute'){voiceOn=musicOn=false;synth&&synth.cancel();music(false)}
+ else if(k==='mute'){voiceOn=false;synth&&synth.cancel()}
  else{voiceOn=true;say(WELCOME)}
  labels()});
 q('#twv-n').onfocus=()=>say('Type your name here.');
 q('#twv-p').onfocus=()=>say('Choose what you want to do, then press Continue.');
 function close(){
- el.remove();music(false);
+ el.remove();
  const b=document.createElement('button');b.id='twsay';b.textContent='Hear instructions';
  b.onclick=()=>{unlocked=true;voiceOn=true;say(last)};document.body.appendChild(b);
  say((who?'Thank you, '+who+'. ':'')+'Now sign in. Choose your account and enter your password, or choose Guest. If you see the introduction first, press Continue to sign in.')}
