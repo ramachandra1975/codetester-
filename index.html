@@ -1741,7 +1741,7 @@ const DESK='You are on the desktop. Click any icon to open it, or press Start to
 function openWanted(){if(want&&APPS[want]){const id=want;want='';setTimeout(()=>{if(S)openApp(id)},300)}}
 const _start=start;start=function(n,r){_start(n,r);
  const home=db.tw&&db.tw.onLogin&&document.getElementById('twhome');
- if(home){home.click();say('You are signed in. This is the search home page. Type in the box to search, or press Desktop at the top right to reach your apps.')}
+ if(home){say('You are signed in. This is the search home page. Type in the box to search, or press Desktop at the top right to reach your apps.')}
  else{say(DESK);openWanted()}};
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#twnt [data-a=desk]')){say(DESK);openWanted()}},true);
 const _open=openApp;openApp=function(id){_open(id);const A=APPS[id];if(A)say(A.title+' is open. Drag the top bar to move it. Use the buttons at the top right to minimise, maximise or close.')};
@@ -1829,9 +1829,8 @@ ORDER.push('m-www');
 </script>
 <!-- TechWorld add-on: Instructions box + Performance, Memory & Disk (keep this as the LAST block) -->
 <style id="tw-tune-css">
-body.tw-lite *,body.tw-lite *::before,body.tw-lite *::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition:none!important;backdrop-filter:none!important}
-body.tw-lite .win,body.tw-lite #task,body.tw-lite #start,body.tw-lite .lcard,body.tw-lite .icard{box-shadow:none!important}
-body.tw-lite .tw-intro,body.tw-lite .wmark{display:none}
+body.tw-lite .win,body.tw-lite .tb,body.tw-lite .dico{animation:none!important;transition:none!important}
+body.tw-lite .win,body.tw-lite #task,body.tw-lite #start,body.tw-lite .lcard,body.tw-lite .icard{backdrop-filter:none!important;box-shadow:none!important}
 #tw-help{position:fixed;top:14px;left:200px;z-index:2147483000;padding:8px 14px;border-radius:30px;background:#0f2240;color:#e2c98a;border:1px solid #c5a059;font-weight:700;font-size:11px;letter-spacing:1px;text-transform:uppercase}
 #tw-box{position:fixed;top:56px;left:16px;z-index:2147483002;width:min(340px,calc(100vw - 32px));max-height:calc(100vh - 80px);overflow:auto;background:var(--panel);color:var(--txt);border:1px solid #c5a059;border-radius:12px;padding:14px;box-shadow:0 12px 40px #0008}
 #tw-box ol{padding-left:20px;margin:8px 0}#tw-box li{margin:6px 0}
@@ -1841,11 +1840,10 @@ body.tw-lite .tw-intro,body.tw-lite .wmark{display:none}
 "use strict";
 if(window.__twTune)return;window.__twTune=1;
 const MB=1048576;
-const T=db.tune||(db.tune={mode:'auto',limit:256,seen:false});
+const T=db.tune||(db.tune={mode:'full',limit:256,seen:false});
 
 /* ---------- performance mode ---------- */
-const weak=()=>(navigator.hardwareConcurrency||8)<=4||(navigator.deviceMemory||8)<=4;
-function applyMode(){document.body.classList.toggle('tw-lite',T.mode==='lite'||(T.mode==='auto'&&weak()))}
+function applyMode(){document.body.classList.toggle('tw-lite',T.mode==='lite')}
 applyMode();
 
 /* ---------- disk-backed workspace (IndexedDB) ---------- */
@@ -1910,7 +1908,7 @@ APPS.perf={title:'Performance, Memory & Disk',icon:'chip',w:700,h:600,render(b){
   '<div class="card"><b>Your device</b><div>Processor threads: '+(cores||'not reported')+
   '<br>Memory (approximate, browser caps this figure): '+(navigator.deviceMemory?navigator.deviceMemory+' GB':'not reported')+
   '<br><span data-id="store">Checking storage…</span></div></div>'+
-  '<div class="card"><b>Performance</b><div class="row"><select data-id="mode"><option value="auto">Automatic</option><option value="lite">Speed (fewer effects)</option><option value="full">Full effects</option></select>'+
+  '<div class="card"><b>Performance</b><div class="row"><select data-id="mode"><option value="lite">Speed (fewer effects)</option><option value="full">Full effects</option></select>'+
   '<button data-id="test">Run speed test</button></div><div data-id="score"></div>'+
   '<small>This tunes TechWorld only. A web page cannot change your processor, drivers or operating system.</small></div>'+
   '<div class="card"><b>Workspace (virtual memory on disk)</b><div class="row">Limit <select data-id="limit">'+
@@ -1941,7 +1939,7 @@ APPS.perf={title:'Performance, Memory & Disk',icon:'chip',w:700,h:600,render(b){
     }catch(e){q('used').textContent='The workspace is not available in this browser mode.'}
   }
 
-  q('mode').value=T.mode;q('limit').value=String(T.limit);
+  q('mode').value=T.mode==='lite'?'lite':'full';q('limit').value=String(T.limit);
   q('mode').onchange=e=>{T.mode=e.target.value;save();applyMode()};
   q('limit').onchange=e=>{T.limit=+e.target.value;save();files()};
   q('file').onchange=async e=>{
